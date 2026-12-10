@@ -1799,3 +1799,27 @@ input, select, textarea { font-size: 16px; }              /* évite le zoom auto
   .advent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .advent-day { min-height: 96px; }
 }
+
+.advent-boost-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid #b0ecff;
+  background: linear-gradient(135deg, rgba(16, 44, 72, .9), rgba(28, 20, 52, .9));
+  color: #e6f8ff;
+  font-size: .84rem;
+  text-align: center;
+  box-shadow: 0 0 14px rgba(176, 236, 255, .25);
+}
+.advent-boost-pill[hidden] {
+  display: none;
+}
+.advent-boost-pill strong {
+  font-family: 'Cinzel', serif;
+  color: var(--gold);
+  font-size: .88rem;
+}

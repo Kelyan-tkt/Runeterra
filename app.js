@@ -3918,9 +3918,9 @@ void import("./esports.js?v=panda-1")
   closeBtn.onclick = () => { modal.hidden = true; };
   modal.onclick = e => { if (e.target === modal) modal.hidden = true; };
 
-  // Place la pilule de boost actif juste sous le bouton d'ouverture dans l'onglet Boosters
-  const bonusBox = document.getElementById("bonusBox");
-  if (bonusBox && boostPill) bonusBox.insertAdjacentElement("afterend", boostPill);
+  // Place le minuteur de boost dans l'encadré "Chances par booster" pour ne pas décaler les boutons
+  const oddsBox = document.querySelector(".odds-box");
+  if (oddsBox && boostPill) oddsBox.appendChild(boostPill);
 
   // Synchronise la visibilité avec la connexion du joueur
   const syncVisibility = () => {
