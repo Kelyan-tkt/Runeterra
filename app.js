@@ -1,7 +1,9 @@
 import { installCustomSkins, customSkinArtwork } from "./custom-skins.js?v=mavayne-1";
-import { PODIUM_TITLES, collectionRanking, podiumPlayer, podiumPlayers, podiumTitleAvailable,
+import {
+  PODIUM_TITLES, collectionRanking, podiumPlayer, podiumPlayers, podiumTitleAvailable,
   activePodiumTitle, applyPodiumEffect, podiumIdentityHTML, refreshPodiumIdentities,
-  startPodiumTracking, stopPodiumTracking } from "./podium-titles.js?v=1";
+  startPodiumTracking, stopPodiumTracking
+} from "./podium-titles.js?v=1";
 import { CustomCardWorkshop } from "./custom-workshop.js";
 import { ASCENDED_CONFIG, loadAscendedMedia, ascendedMediaVersion, buildAscendedCatalogue, awardAscendedBonus, ascendedCardHTML, playAscendedReveal, initAscended } from "./ascended.js?v=ascended-showcase-1";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js";
@@ -333,33 +335,33 @@ async function loadGameData() {
   skinsById = data;
   installCustomSkins(champions, skinsById);
   function registerApprovedCommunitySkins(newSkins) {
-  for (const skin of newSkins) {
-    if (!skinList.some(s => s.id === skin.id)) {
-      skinList.push(skin);
-    }
-    const r = skin.rarity || "kRare";
-    if (pools[r] && !pools[r].some(s => s.id === skin.id)) {
-      pools[r].push(skin);
-    }
-    const champKey = Math.floor(skin.id / 1000);
-    if (skinsByChamp[champKey] && !skinsByChamp[champKey].some(s => s.id === skin.id)) {
-      skinsByChamp[champKey].push(skin);
+    for (const skin of newSkins) {
+      if (!skinList.some(s => s.id === skin.id)) {
+        skinList.push(skin);
+      }
+      const r = skin.rarity || "kRare";
+      if (pools[r] && !pools[r].some(s => s.id === skin.id)) {
+        pools[r].push(skin);
+      }
+      const champKey = Math.floor(skin.id / 1000);
+      if (skinsByChamp[champKey] && !skinsByChamp[champKey].some(s => s.id === skin.id)) {
+        skinsByChamp[champKey].push(skin);
+      }
     }
   }
-}
 
-window.cardWorkshop = new CustomCardWorkshop({
-  getDb: () => db,
-  fs: { collection, addDoc, getDocs, updateDoc, deleteDoc, doc, query, where, serverTimestamp },
-  getUser: () => user,
-  getState: () => state,
-  getChampions: () => champions,
-  getSkinsById: () => skinsById,
-  registerApprovedSkins: registerApprovedCommunitySkins,
-  refreshAllUI: () => render()
-});
-window.cardWorkshop.init();
-await window.cardWorkshop.loadApprovedSkinsIntoCatalog();
+  window.cardWorkshop = new CustomCardWorkshop({
+    getDb: () => db,
+    fs: { collection, addDoc, getDocs, updateDoc, deleteDoc, doc, query, where, serverTimestamp },
+    getUser: () => user,
+    getState: () => state,
+    getChampions: () => champions,
+    getSkinsById: () => skinsById,
+    registerApprovedSkins: registerApprovedCommunitySkins,
+    refreshAllUI: () => render()
+  });
+  window.cardWorkshop.init();
+  await window.cardWorkshop.loadApprovedSkinsIntoCatalog();
   skinList = Object.values(data).filter(s =>
     s.id < 1000000 && champByKey[Math.floor(s.id / 1000)] && (s.loadScreenPath || s.splashPath));
   pools = {}; skinsByChamp = {};
@@ -402,10 +404,13 @@ function skinCard(id) {
 
 
 function drawBooster(n, forceMythic = false) {
+  const luckMult = window.getAdventLuckMultiplier?.() || 1;
   const picks = [];
   for (const r of ["rare", "epic", "legendary", "mythic"]) {
     if (!pools[r]?.length) continue;
-    if (Math.random() < RARITIES[r].chance || (forceMythic && r === "mythic")) picks.push(r);
+    const boost = (r === "legendary" || r === "mythic") ? luckMult : 1;
+    const chance = Math.min(1, RARITIES[r].chance * boost);
+    if (Math.random() < chance || (forceMythic && r === "mythic")) picks.push(r);
   }
   while (picks.length < n) picks.push("common");
   picks.sort((a, b) => rIdx(b) - rIdx(a));
@@ -423,13 +428,18 @@ function drawBooster(n, forceMythic = false) {
 }
 
 function drawBonusBooster(n, forceMythic = false) {
+  const luckMult = window.getAdventLuckMultiplier?.() || 1;
   let top = "epic";
   if (forceMythic) {
     top = "mythic";
   } else {
-    const total = Object.values(BONUS_TOP).reduce((a, b) => a + b, 0);
+    const weighted = Object.entries(BONUS_TOP).map(([r, w]) => [
+      r,
+      (r === "legendary" || r === "mythic") ? w * luckMult : w
+    ]);
+    const total = weighted.reduce((sum, [, w]) => sum + w, 0);
     let x = Math.random() * total;
-    for (const [r, w] of Object.entries(BONUS_TOP)) { x -= w; if (x < 0) { top = r; break; } }
+    for (const [r, w] of weighted) { x -= w; if (x < 0) { top = r; break; } }
   }
   const pool = pools[top]?.length ? pools[top] : (pools.epic?.length ? pools.epic : skinList);
   const topCard = skinCard(pool[Math.floor(Math.random() * pool.length)].id);
@@ -1232,7 +1242,7 @@ function renderViewer() {
   if (stripMarkup !== viewerStripCache) {
     $("vStrip").innerHTML = stripMarkup;
     viewerStripCache = stripMarkup;
-  $("vStrip").querySelector(".active")?.scrollIntoView({ inline: "center", block: "nearest" });
+    $("vStrip").querySelector(".active")?.scrollIntoView({ inline: "center", block: "nearest" });
   }
 }
 
@@ -2667,8 +2677,10 @@ function parseTradeRef(value) {
   if (!ascended && !/^[1-9]\d*$/.test(text)) return null;
   const id = Number(ascended ? text.slice(4) : text);
   if (!Number.isSafeInteger(id) || !skinsById[id]) return null;
-  return { id, ascended, field: ascended ? "ascendedCards" : "cards",
-    dates: ascended ? "ascendedObtained" : "obtained", ref: ascended ? `asc:${id}` : id };
+  return {
+    id, ascended, field: ascended ? "ascendedCards" : "cards",
+    dates: ascended ? "ascendedObtained" : "obtained", ref: ascended ? `asc:${id}` : id
+  };
 }
 
 function tradeCard(value) {
@@ -2907,8 +2919,10 @@ $("tradeSend").onclick = async () => {
       if (!mine.exists() || !theirs.exists()) throw new Error("Compte introuvable.");
       if ((availableTradeCards(mine.data(), reservedMap())[offer.ref] || 0) < 1) throw new Error("Ta carte n'est plus disponible.");
       if ((tradeInventory(theirs.data())[want.ref] || 0) < 1) throw new Error("Ton ami n'a plus cette carte.");
-      tx.set(proposal, { from: actor, fromName: myName(), to: target.uid, toName: target.name,
-        offerId: offer.ref, wantId: want.ref, status: "pending", createdAt: Date.now() });
+      tx.set(proposal, {
+        from: actor, fromName: myName(), to: target.uid, toName: target.name,
+        offerId: offer.ref, wantId: want.ref, status: "pending", createdAt: Date.now()
+      });
     });
     if (user?.uid !== actor) return;
     if (tradeFriend?.uid === target.uid) closeTrade();
@@ -3389,8 +3403,10 @@ function renderAscendedCollection() {
     state: () => state,
     catalogue: ascendedCatalogue,
     resolveCard: resolveShowcaseAscended,
-    filters: () => ({ query: $("search").value, rarity: $("filterRarity").value,
-      sort: $("sortBy").value, owned: $("onlyOwned").checked, dupes: $("onlyDupes").checked })
+    filters: () => ({
+      query: $("search").value, rarity: $("filterRarity").value,
+      sort: $("sortBy").value, owned: $("onlyOwned").checked, dupes: $("onlyDupes").checked
+    })
   });
   ascendedUI.render();
   root.querySelectorAll(".asc-muted").forEach(node => {
@@ -3619,4 +3635,288 @@ void import("./esports.js?v=panda-1")
   const gameView = $("gameView");
   if (gameView) observer.observe(gameView, { attributes: true, attributeFilter: ["hidden"] });
   updateButton();
+})();
+
+// ---------- Calendrier de l'Avent (Féerie Hivernale) ----------
+(() => {
+  const ALLOW_CATCHUP = true; // true = permet d'ouvrir les jours passés de décembre manqués ; false = jour J uniquement
+  const LUCK_MULTIPLIER = 2;  // ×2 chances sur Mythique, Légendaire et Ascendante pendant le boost
+  const CHRISTMAS_TITLE = "Esprit de la Féerie Hivernale";
+
+  const ADVENT_REWARDS = {
+    1: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    2: { type: "customCard", cardTitle: "Mavayne de noel", icon: "🃏", label: "Mavayne de noel", special: true },
+    3: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    4: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    5: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    6: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    7: { type: "luckBoost", hours: 2, icon: "🍀", label: "Boost chance 2h", special: true },
+    8: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    9: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    10: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    11: { type: "title", title: CHRISTMAS_TITLE, icon: "👑", label: "Titre de Noël", special: true },
+    12: { type: "customCard", cardTitle: "Floflo de noel", icon: "🃏", label: "Floflo de noel", special: true },
+    13: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    14: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    15: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    16: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    17: { type: "luckBoost", hours: 2, icon: "🍀", label: "Boost chance 2h", special: true },
+    18: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    19: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    20: { type: "bonusBoosters", amount: 3, icon: "🌟", label: "3 Boosters améliorés" },
+    21: { type: "luckBoost", hours: 2, icon: "🍀", label: "Boost chance 2h", special: true },
+    22: { type: "luckBoost", hours: 2, icon: "🍀", label: "Boost chance 2h", special: true },
+    23: { type: "luckBoost", hours: 2, icon: "🍀", label: "Boost chance 2h", special: true },
+    24: { type: "luckBoost", hours: 5, icon: "🎄", label: "Méga Boost chance 5h", special: true }
+  };
+
+  const fab = document.getElementById("adventFab");
+  const badge = document.getElementById("adventFabBadge");
+  const modal = document.getElementById("adventModal");
+  const box = document.getElementById("adventBox");
+  const bgSelect = document.getElementById("adventBgSelect");
+  const closeBtn = document.getElementById("adventClose");
+  const grid = document.getElementById("adventGrid");
+  const feedback = document.getElementById("adventFeedback");
+  const boostPill = document.getElementById("adventBoostPill");
+  const boostTimer = document.getElementById("adventBoostTimer");
+  const gameView = document.getElementById("gameView");
+  if (!fab || !modal || !grid) return;
+
+  // Expose le multiplicateur de chance pour les tirages de boosters
+  window.getAdventLuckMultiplier = () => {
+    const until = Number(state?.adventLuckUntil || 0);
+    return until > Date.now() ? LUCK_MULTIPLIER : 1;
+  };
+
+  // Normalise les noms pour retrouver "Mavayne de noel" / "Floflo de noel" sans souci de casse ou d'accents
+  const norm = str => String(str || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+
+  // Cherche l'ID d'une carte personnalisée dans les données locales ou dans Firestore
+  async function findCustomCardByTitle(targetTitle) {
+    const wanted = norm(targetTitle);
+
+    // 1. Recherche dans les tableaux de cartes déjà chargés en mémoire (si disponibles)
+    const pools = [
+      typeof CARDS !== "undefined" ? CARDS : null,
+      typeof ALL_CARDS !== "undefined" ? ALL_CARDS : null,
+      typeof customCards !== "undefined" ? customCards : null,
+      window.CUSTOM_CARDS
+    ].filter(Array.isArray);
+
+    for (const list of pools) {
+      const hit = list.find(c => norm(c?.title || c?.name || c?.skin) === wanted);
+      if (hit?.id) return hit;
+    }
+
+    // 2. Recherche dans les collections Firestore possibles de l'Atelier
+    for (const colName of ["customCards", "workshopCards", "cards"]) {
+      try {
+        const snap = await getDocs(collection(db, colName));
+        for (const docSnap of snap.docs) {
+          const data = docSnap.data();
+          const label = data?.title || data?.name || data?.skin;
+          if (norm(label) === wanted && data?.status !== "rejected") {
+            return { id: data.cardId || docSnap.id, ...data };
+          }
+        }
+      } catch (_) {
+        // Ignore si la collection n'existe pas ou n'est pas lisible
+      }
+    }
+    return null;
+  }
+
+  function getCurrentDecemberDay() {
+    const now = new Date();
+    // En décembre (mois 11), renvoie le jour réel (1..24) ; hors décembre, bloque à 0 (ou change en 24 pour tester)
+    if (now.getMonth() === 11) return Math.min(24, now.getDate());
+    return 0;
+  }
+
+  function getClaimedSet() {
+    const list = Array.isArray(state?.advent2026?.claimed) ? state.advent2026.claimed : [];
+    return new Set(list.map(Number));
+  }
+
+  function isDayAvailable(day, currentDay, claimed) {
+    if (claimed.has(day) || currentDay < 1) return false;
+    return ALLOW_CATCHUP ? day <= currentDay : day === currentDay;
+  }
+
+  // Injecte le titre de Noël débloqué dans le sélecteur du profil (#pfTitle)
+  function syncChristmasTitleOption() {
+    const select = document.getElementById("pfTitle");
+    if (!select) return;
+    const unlocked = Array.isArray(state?.unlockedTitles) && state.unlockedTitles.includes(CHRISTMAS_TITLE);
+    const exists = Array.from(select.options).some(o => o.value === CHRISTMAS_TITLE);
+    if (unlocked && !exists) {
+      const opt = document.createElement("option");
+      opt.value = CHRISTMAS_TITLE;
+      opt.textContent = `❄️ ${CHRISTMAS_TITLE}`;
+      select.appendChild(opt);
+    }
+  }
+
+  function renderGrid() {
+    const currentDay = getCurrentDecemberDay();
+    const claimed = getClaimedSet();
+    let hasReady = false;
+
+    grid.innerHTML = Array.from({ length: 24 }, (_, idx) => {
+      const day = idx + 1;
+      const reward = ADVENT_REWARDS[day];
+      const opened = claimed.has(day);
+      const ready = isDayAvailable(day, currentDay, claimed);
+      if (ready) hasReady = true;
+
+      const statusClass = opened ? "opened" : ready ? "ready" : "locked";
+      const extraClass = `${reward.special ? "special" : ""} ${day === 24 ? "day-24" : ""}`;
+      const subText = opened ? "Récupéré ✓" : ready ? `Ouvrir : ${reward.label}` : reward.label;
+
+      return `
+        <button type="button" class="advent-day ${statusClass} ${extraClass}" data-day="${day}" ${opened ? "disabled" : ""}>
+          <span class="advent-day-num">${day}</span>
+          <span class="advent-day-icon">${opened ? "✅" : reward.icon}</span>
+          <span class="advent-day-label">${subText}</span>
+        </button>`;
+    }).join("");
+
+    if (badge) badge.hidden = !hasReady;
+    syncChristmasTitleOption();
+  }
+
+  let claiming = false;
+  async function claimDay(day) {
+    if (claiming || !user || !state) return;
+    const currentDay = getCurrentDecemberDay();
+    const claimed = getClaimedSet();
+    if (!isDayAvailable(day, currentDay, claimed)) return;
+
+    const reward = ADVENT_REWARDS[day];
+    if (!reward) return;
+
+    claiming = true;
+    feedback.hidden = false;
+    feedback.textContent = "Ouverture du cadeau en cours…";
+
+    try {
+      let resolvedCard = null;
+      if (reward.type === "customCard") {
+        resolvedCard = await findCustomCardByTitle(reward.cardTitle);
+        if (!resolvedCard) {
+          feedback.textContent = `⏳ La carte « ${reward.cardTitle} » n'est pas encore publiée dans l'Atelier. Réessaie dès qu'elle sera ajoutée !`;
+          claiming = false;
+          return;
+        }
+      }
+
+      const actor = user.uid;
+      const ref = doc(db, "users", actor);
+
+      const updated = await runTransaction(db, async tx => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) throw new Error("Compte introuvable.");
+        const account = snap.data();
+
+        account.advent2026 = account.advent2026 || { claimed: [] };
+        const already = new Set((account.advent2026.claimed || []).map(Number));
+        if (already.has(day)) throw new Error("Case déjà ouverte.");
+
+        if (reward.type === "bonusBoosters") {
+          account.bonusBoosters = (account.bonusBoosters || 0) + reward.amount;
+        } else if (reward.type === "customCard" && resolvedCard) {
+          account.cards = account.cards || {};
+          account.cards[resolvedCard.id] = (account.cards[resolvedCard.id] || 0) + 1;
+          if (typeof ensureObtained === "function") ensureObtained(account);
+        } else if (reward.type === "title") {
+          account.unlockedTitles = Array.isArray(account.unlockedTitles) ? account.unlockedTitles : [];
+          if (!account.unlockedTitles.includes(reward.title)) {
+            account.unlockedTitles.push(reward.title);
+          }
+        } else if (reward.type === "luckBoost") {
+          const base = Math.max(Date.now(), Number(account.adventLuckUntil || 0));
+          account.adventLuckUntil = base + reward.hours * 3600 * 1000;
+        }
+
+        already.add(day);
+        account.advent2026.claimed = Array.from(already).sort((a, b) => a - b);
+        tx.set(ref, account);
+        return account;
+      });
+
+      state = updated;
+      feedback.textContent = `🎉 Jour ${day} débloqué : ${reward.label} !`;
+      renderGrid();
+      updateBoostBanner();
+    } catch (err) {
+      feedback.textContent = "Impossible d'ouvrir cette case : " + err.message;
+    } finally {
+      claiming = false;
+    }
+  }
+
+  function updateBoostBanner() {
+    if (!boostPill || !boostTimer) return;
+    const until = Number(state?.adventLuckUntil || 0);
+    const remaining = until - Date.now();
+    if (!user || !state || remaining <= 0) {
+      boostPill.hidden = true;
+      return;
+    }
+    boostPill.hidden = false;
+    const totalSec = Math.floor(remaining / 1000);
+    const h = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+    const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+    const s = String(totalSec % 60).padStart(2, "0");
+    boostTimer.textContent = `${h}h ${m}m ${s}s (×${LUCK_MULTIPLIER} Mythique/Légendaire/Ascendante)`;
+  }
+
+  grid.addEventListener("click", e => {
+    const btn = e.target.closest(".advent-day.ready");
+    if (!btn) return;
+    claimDay(Number(btn.dataset.day));
+  });
+
+  if (bgSelect && box) {
+    bgSelect.onchange = () => {
+      const url = `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${bgSelect.value}.jpg`;
+      box.style.backgroundImage = `linear-gradient(180deg, rgba(7, 17, 32, .76) 0%, rgba(5, 12, 24, .93) 100%), url("${url}")`;
+    };
+  }
+
+  fab.onclick = () => {
+    feedback.hidden = true;
+    renderGrid();
+    modal.hidden = false;
+  };
+  closeBtn.onclick = () => { modal.hidden = true; };
+  modal.onclick = e => { if (e.target === modal) modal.hidden = true; };
+
+  // Place la pilule de boost actif juste sous le bouton d'ouverture dans l'onglet Boosters
+  const bonusBox = document.getElementById("bonusBox");
+  if (bonusBox && boostPill) bonusBox.insertAdjacentElement("afterend", boostPill);
+
+  // Synchronise la visibilité avec la connexion du joueur
+  const syncVisibility = () => {
+    const loggedIn = !gameView?.hidden;
+    fab.hidden = !loggedIn;
+    if (loggedIn) {
+      renderGrid();
+      updateBoostBanner();
+    } else if (boostPill) {
+      boostPill.hidden = true;
+    }
+  };
+
+  if (gameView) {
+    new MutationObserver(syncVisibility).observe(gameView, { attributes: true, attributeFilter: ["hidden"] });
+    syncVisibility();
+  }
+
+  setInterval(updateBoostBanner, 1000);
 })();

@@ -361,6 +361,50 @@
     </section>
   </main>
 
+
+
+  <!-- Indicateur de boost de chance actif (visible dans l'onglet Boosters ou en haut) -->
+  <div id="adventBoostPill" class="advent-boost-pill" hidden>
+    <span>❄️ Boost Féerie Hivernale actif :</span>
+    <strong id="adventBoostTimer">00:00:00</strong>
+  </div>
+
+  <!-- Bouton flottant Calendrier de l'Avent -->
+  <button id="adventFab" class="advent-fab" type="button" hidden aria-label="Ouvrir le calendrier de l'Avent">
+    <span class="advent-fab-icon">🎁</span>
+    <span class="advent-fab-text">
+      <small>Événement</small>
+      <strong>Avent</strong>
+    </span>
+    <span id="adventFabBadge" class="advent-fab-badge" hidden>!</span>
+  </button>
+
+  <!-- Modale Calendrier de l'Avent -->
+  <div id="adventModal" class="advent-modal" hidden>
+    <div id="adventBox" class="advent-box">
+      <div class="advent-snow" aria-hidden="true"></div>
+
+      <div class="advent-head">
+        <div>
+          <span class="advent-kicker">❄️ Féerie Hivernale • Runeterra</span>
+          <h2>Calendrier de l'Avent</h2>
+          <p id="adventSub" class="hint">Ouvre ta case quotidienne pour récupérer tes récompenses de Noël.</p>
+        </div>
+        <div class="advent-head-actions">
+          <select id="adventBgSelect" aria-label="Fond de Noël">
+            <option value="Orianna_5">Orianna merveille hivernale</option>
+            <option value="Braum_10">Père Braum</option>
+            <option value="Bard_5">Bard des neiges</option>
+            <option value="Neeko_1">Neeko merveille hivernale</option>
+          </select>
+          <button id="adventClose" class="btn" type="button" aria-label="Fermer">✕</button>
+        </div>
+      </div>
+
+      <div id="adventGrid" class="advent-grid"></div>
+      <div id="adventFeedback" class="advent-feedback" hidden></div>
+    </div>
+  </div>
   <div id="reveal" hidden>
     <div id="flash"></div>
     <p id="revealMsg"></p>

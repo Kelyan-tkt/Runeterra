@@ -47,7 +47,9 @@ export function buildAscendedCatalogue(champions,skins,card,owned={}){
 }
 function themeFor(name){const n=norm(name);if(/ashe|anivia|lissandra/.test(n))return 'ice';if(/thresh|viego|hecarim/.test(n))return 'mist';if(/lux|leona|azir/.test(n))return 'sun';if(/jinx|brand/.test(n))return 'ember';if(/yasuo|janna/.test(n))return 'wind';return 'stars';}
 export function awardAscendedBonus(state,catalogue,{channel='booster',enabled=ASCENDED_CONFIG.enabled,chance=channel==='recycle'?ASCENDED_CONFIG.recycleChance:ASCENDED_CONFIG.boosterChance,random=Math.random,now=Date.now()}={}){
- if(!enabled||!Number.isFinite(chance)||chance<=0||chance>1||!catalogue.length||random()>=chance)return null;
+ const luckMult=channel==='booster'?(globalThis.getAdventLuckMultiplier?.()||1):1;
+ const effectiveChance=Math.min(1,chance*luckMult);
+ if(!enabled||!Number.isFinite(effectiveChance)||effectiveChance<=0||effectiveChance>1||!catalogue.length||random()>=effectiveChance)return null;
  const card=catalogue[Math.min(catalogue.length-1,Math.max(0,Math.floor(random()*catalogue.length)))],key=String(card.id),qty=state.ascendedCards?.[key]||0;
  if(!Number.isSafeInteger(qty)||qty<0)throw new Error('Inventaire Ascendant invalide.');
  state.ascendedCards={...(state.ascendedCards||{}),[key]:qty+1};state.ascendedObtained={...(state.ascendedObtained||{})};
