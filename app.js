@@ -3699,35 +3699,53 @@ void import("./esports.js?v=panda-1")
   // Cherche l'ID d'une carte personnalisée dans les données locales ou dans Firestore
   async function findCustomCardByTitle(targetTitle) {
     const wanted = norm(targetTitle);
+    const matchesTitle = obj => {
+      if (!obj || typeof obj !== "object") return false;
+      const candidates = [obj.skinName, obj.title, obj.name, obj.skin, obj.label];
+      return candidates.some(val => norm(val) === wanted);
+    };
 
-    // 1. Recherche dans les tableaux de cartes déjà chargés en mémoire (si disponibles)
-    const pools = [
+    // 1. Recherche dans les listes et objets déjà chargés en jeu (skinList, skins, etc.)
+    const arrayPools = [
+      typeof skinList !== "undefined" ? skinList : null,
       typeof CARDS !== "undefined" ? CARDS : null,
       typeof ALL_CARDS !== "undefined" ? ALL_CARDS : null,
       typeof customCards !== "undefined" ? customCards : null,
       window.CUSTOM_CARDS
     ].filter(Array.isArray);
 
-    for (const list of pools) {
-      const hit = list.find(c => norm(c?.title || c?.name || c?.skin) === wanted);
-      if (hit?.id) return hit;
+    for (const list of arrayPools) {
+      const hit = list.find(matchesTitle);
+      if (hit?.id != null) return hit;
     }
 
-    // 2. Recherche dans les collections Firestore possibles de l'Atelier
-    for (const colName of ["customCards", "workshopCards", "cards"]) {
+    if (typeof skins !== "undefined" && skins && typeof skins === "object") {
+      for (const [key, val] of Object.entries(skins)) {
+        if (matchesTitle(val)) return { id: val.id ?? key, ...val };
+      }
+    }
+
+    // 2. Recherche dans toutes les collections Firestore possibles de l'Atelier
+    const collectionsToCheck = [
+      "customCards", "custom_cards", "workshopCards", "workshop_cards",
+      "proposals", "cardProposals", "skins", "cards"
+    ];
+
+    for (const colName of collectionsToCheck) {
       try {
         const snap = await getDocs(collection(db, colName));
         for (const docSnap of snap.docs) {
           const data = docSnap.data();
-          const label = data?.title || data?.name || data?.skin;
-          if (norm(label) === wanted && data?.status !== "rejected") {
-            return { id: data.cardId || docSnap.id, ...data };
+          if (matchesTitle(data) && data?.status !== "rejected") {
+            return { id: data.cardId ?? data.skinId ?? data.id ?? docSnap.id, ...data };
           }
         }
       } catch (_) {
-        // Ignore si la collection n'existe pas ou n'est pas lisible
+        // Collection inexistante ou non autorisée
       }
     }
+
+    console.warn("[Avent] Carte introuvable pour :", targetTitle, "| skinList disponible :", typeof skinList !== "undefined");
     return null;
   }
 
