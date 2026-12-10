@@ -3775,13 +3775,16 @@ void import("./esports.js?v=panda-1")
       if (ready) hasReady = true;
 
       const statusClass = opened ? "opened" : ready ? "ready" : "locked";
-      const extraClass = `${reward.special ? "special" : ""} ${day === 24 ? "day-24" : ""}`;
-      const subText = opened ? "Récupéré ✓" : ready ? `Ouvrir : ${reward.label}` : reward.label;
+      const extraClass = `${opened && reward.special ? "special" : ""} ${day === 24 ? "day-24" : ""}`;
+
+      // Aucun indice avant l'ouverture de la case
+      const icon = opened ? reward.icon : ready ? (day === 24 ? "🎄" : "🎁") : "❄️";
+      const subText = opened ? reward.label : ready ? "Ouvrir !" : "Bientôt";
 
       return `
         <button type="button" class="advent-day ${statusClass} ${extraClass}" data-day="${day}" ${opened ? "disabled" : ""}>
           <span class="advent-day-num">${day}</span>
-          <span class="advent-day-icon">${opened ? "✅" : reward.icon}</span>
+          <span class="advent-day-icon">${icon}</span>
           <span class="advent-day-label">${subText}</span>
         </button>`;
     }).join("");
