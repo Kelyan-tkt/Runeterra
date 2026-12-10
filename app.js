@@ -3511,3 +3511,112 @@ void import("./esports.js?v=panda-1")
   if (gameView) observer.observe(gameView, { attributes: true, attributeFilter: ["hidden"] });
   updateButton();
 })();
+
+// ---------- Ouverture groupée des boosters améliorés ----------
+(() => {
+  if (document.getElementById("openAllBonusBoostersBtn")) return;
+  const singleButton = $("bonusBtn");
+  if (!singleButton) return;
+  const button = document.createElement("button");
+  button.id = "openAllBonusBoostersBtn";
+  button.type = "button";
+  button.className = singleButton.className;
+  button.style.marginLeft = "8px";
+  button.style.marginTop = "8px";
+  singleButton.insertAdjacentElement("afterend", button);
+  let pending = false;
+
+  function updateButton() {
+    const count = Number.isSafeInteger(state?.bonusBoosters) ? Math.max(0, state.bonusBoosters) : 0;
+    button.textContent = pending
+      ? "Ouverture en cours…"
+      : `Ouvrir tous les boosters améliorés (${count})`;
+    button.disabled = pending || !user || !state || count === 0 || !!rv || !!openingLock || spinning;
+  }
+
+  async function openAllBonusBoosters() {
+    if (pending || !user || !state || rv || openingLock || spinning) return;
+    const lock = acquireOpening();
+    if (!lock) return;
+    const actor = user.uid;
+    const reference = doc(db, "users", actor);
+    const startedAt = Date.now();
+    const bonusDraws = new Map();
+    const ascendedRandoms = [];
+    pending = true;
+    singleButton.disabled = true;
+    updateButton();
+    try {
+      const catalogue = ascendedCatalogue();
+      const outcome = await runTransaction(db, async transaction => {
+        const snapshot = await transaction.get(reference);
+        if (!snapshot.exists()) throw new Error("Compte introuvable.");
+        if (user?.uid !== actor) throw new Error("Le compte a changé.");
+        const account = snapshot.data();
+        const count = account.bonusBoosters || 0;
+        if (!Number.isSafeInteger(count) || count < 1) {
+          throw new Error("Aucun booster amélioré disponible.");
+        }
+        account.bonusBoosters = 0;
+        account.cards = account.cards || {};
+        const ownedBefore = { ...account.cards };
+        const ascendedBefore = { ...(account.ascendedCards || {}) };
+        const allCards = [];
+
+        for (let index = 0; index < count; index += 1) {
+          const forceMythic = (account.mythicPity || 0) >= PITY_MAX;
+          const key = `${index}:${forceMythic}`;
+          if (!bonusDraws.has(key)) {
+            bonusDraws.set(key, drawBonusBooster(CARDS_PER_BOOSTER, forceMythic));
+          }
+          const cards = bonusDraws.get(key).map(card => ({ ...card }));
+          for (const card of cards) {
+            account.cards[card.id] = (account.cards[card.id] || 0) + 1;
+          }
+          account.mythicPity = cards.some(card => card.rarity === "mythic")
+            ? 0
+            : (account.mythicPity || 0) + 1;
+
+          const rolls = ascendedRandoms[index] || (ascendedRandoms[index] = []);
+          let cursor = 0;
+          const random = () => {
+            if (rolls[cursor] === undefined) rolls[cursor] = Math.random();
+            return rolls[cursor++];
+          };
+          const bonus = awardAscendedBonus(account, catalogue, { random, now: startedAt });
+          if (bonus) cards.push(bonus);
+          allCards.push(...cards);
+        }
+
+        ensureObtained(account);
+        const revealed = markNewCardsForOpening(allCards, ownedBefore, ascendedBefore);
+        transaction.set(reference, account);
+        return { account, revealed, count };
+      });
+
+      if (user?.uid !== actor) return;
+      state = outcome.account;
+      $("result").innerHTML = "";
+      startReveal(outcome.revealed);
+    } catch (error) {
+      if (user?.uid === actor) alert("Ouverture groupée impossible : " + error.message);
+    } finally {
+      pending = false;
+      releaseOpening(lock);
+      updateButton();
+    }
+  }
+
+  button.onclick = openAllBonusBoosters;
+  const observer = new MutationObserver(updateButton);
+  observer.observe(singleButton, { attributes: true, attributeFilter: ["disabled"] });
+  const counter = $("bonusCount");
+  if (counter) observer.observe(counter, { childList: true, subtree: true, characterData: true });
+  const bonusBox = $("bonusBox");
+  if (bonusBox) observer.observe(bonusBox, { attributes: true, attributeFilter: ["hidden"] });
+  const reveal = $("reveal");
+  if (reveal) observer.observe(reveal, { attributes: true, attributeFilter: ["hidden"] });
+  const gameView = $("gameView");
+  if (gameView) observer.observe(gameView, { attributes: true, attributeFilter: ["hidden"] });
+  updateButton();
+})();
